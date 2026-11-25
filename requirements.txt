@@ -1,0 +1,5 @@
+simpy==4.1.1
+ortools==9.15.6755
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+pydantic>=2.9,<3
