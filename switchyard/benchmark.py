@@ -46,7 +46,8 @@ def main():
         print(f"{label:<25}{baseline:>12.1f}{optimized:>12.1f}")
     dwell_wins = sum(result["optimized"]["avg_dwell"] < result["greedy"]["avg_dwell"] for result in results)
     move_wins = sum(result["optimized"]["moves"] < result["greedy"]["moves"] for result in results)
-    print(f"Strict wins | Dwell {dwell_wins}/{len(results)} | Moves {move_wins}/{len(results)}")
+    shipment_wins = sum(result["optimized"]["shipped"] > result["greedy"]["shipped"] for result in results)
+    print(f"Strict wins | Dwell {dwell_wins}/{len(results)} | Moves {move_wins}/{len(results)} | Shipped {shipment_wins}/{len(results)}")
 
 
 if __name__ == "__main__":

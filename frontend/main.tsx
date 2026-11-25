@@ -10,6 +10,8 @@ import '@fontsource-variable/dm-sans/wght.css';
 import './styles.css';
 
 const SPEEDS = [1, 2, 4, 8, 16];
+const DEFAULT_PRESET: Preset = 'late-service';
+const DEFAULT_REPLAY_MINUTE = 44;
 
 async function loadReplay(preset: Preset, disruptions: Delay[] = [], settings: YardSettings | null = null): Promise<Replay> {
   const response = disruptions.length || settings
@@ -65,7 +67,7 @@ function DelayDrawer({ replay, trains, minute, preferredTrain, pending, submit, 
         <button type="button" className="icon-button quiet" onClick={close} disabled={pending} aria-label="Close delay controls"><X size={21}/></button>
       </div>
       <h2 id="delay-title">Inject train delay</h2>
-      <p className="drawer-intro">Apply a delay at <strong>{clock(minute, start)}</strong>. Both schedulers will replay the disruption from that point.</p>
+      <p className="drawer-intro">Apply a delay at <strong>{clock(minute, start)}</strong>. Both dispatchers learn about it at that minute.</p>
       <div className="drawer-fields">
         <label htmlFor="delay-train">Train service</label>
         <div className="select-wrap">
@@ -203,7 +205,7 @@ function Yard({ replay, frame, time, policy, selectedTruck, selectedTrain, selec
 }
 
 function App() {
-  const [preset, setPreset] = useState<Preset>('late-service');
+  const [preset, setPreset] = useState<Preset>(DEFAULT_PRESET);
   const [settings, setSettings] = useState<YardSettings | null>(null);
   const [setup, setSetup] = useState(false);
   const [setupError, setSetupError] = useState('');
@@ -223,6 +225,7 @@ function App() {
   const [pending, setPending] = useState(true);
   const [error, setError] = useState('');
   const [delayError, setDelayError] = useState('');
+  const retryReplay = useRef<(() => void) | null>(null);
   const horizon = replay?.scenario.horizon ?? 0;
   const minute = Math.floor(time);
   const frame = replay?.runs[policy].frames[minute];
@@ -230,8 +233,8 @@ function App() {
 
   useEffect(() => {
     let active = true;
-    loadReplay('late-service').then(data => {
-      if (active) { setReplay(data); setTime(44); }
+    loadReplay(DEFAULT_PRESET).then(data => {
+      if (active) { setReplay(data); setTime(DEFAULT_REPLAY_MINUTE); }
     }).catch((err: Error) => { if (active) setError(err.message); })
       .finally(() => { if (active) setPending(false); });
     return () => { active = false; };
@@ -255,6 +258,7 @@ function App() {
 
   async function replaceReplay(next: Preset, disruptions: Delay[], jumpTo: number, fromDialog = false,
                               config: YardSettings | null = settings, newShift = false) {
+    retryReplay.current = () => void replaceReplay(next, disruptions, jumpTo, fromDialog, config, newShift);
     setPending(true);
     setPlaying(false);
     setError('');
@@ -278,7 +282,10 @@ function App() {
         setSelectedTrain(disruptions.at(-1)?.train_id ?? null);
         setDialog(false);
       }
-      if (newShift) { setSetup(false); setView('yard'); setPlaying(true); }
+      if (newShift) {
+        setSetup(false);
+        setPlaying(view === 'yard');
+      }
     } catch (err) {
       (fromDialog ? setDelayError : newShift ? setSetupError : setError)(err instanceof Error ? err.message : 'Could not run this scenario.');
     } finally {
@@ -346,7 +353,7 @@ function App() {
             : 'Freight terminal simulation')
             : 'Full-shift comparison on the same arrivals, fleet, and disruptions.'}</p>
         </div>
-        <div className="heading-actions">
+        <div className={`heading-actions${view === 'benchmark' ? ' benchmark-actions' : ''}`}>
           <div className="select-wrap scenario-select">
             <select aria-label="Scenario" value={preset} disabled={pending}
               onChange={event => void replaceReplay(event.target.value as Preset, [], 0, false, null)}>
@@ -357,17 +364,26 @@ function App() {
             <Settings2 size={16}/> Shift setup</button>
           {view === 'yard' ? <button className="button primary" onClick={() => openDelay(selectedTrain)} disabled={!canDelay}>
             <TriangleAlert size={17}/> Inject train delay
-          </button> : <button className="button secondary" onClick={() => changeView('yard')}>Back to yard <ArrowRight size={16}/></button>}
+          </button> : <>
+            <button className="button secondary" disabled={pending}
+              onClick={() => void replaceReplay(DEFAULT_PRESET, [], DEFAULT_REPLAY_MINUTE, false, null)}>
+              <RotateCcw size={15}/> Default benchmark
+            </button>
+            <button className="button secondary" onClick={() => changeView('yard')}>Back to yard <ArrowRight size={16}/></button>
+          </>}
         </div>
       </div>
 
       {error && <div className="error-banner" role="alert"><AlertCircle size={17}/>{error}
-        <button className="button secondary" onClick={() => void replaceReplay(preset, userDelays, time)}>Retry</button></div>}
+        <button className="button secondary" onClick={() => {
+          if (retryReplay.current) retryReplay.current();
+          else void replaceReplay(DEFAULT_PRESET, [], DEFAULT_REPLAY_MINUTE, false, null);
+        }}>Retry</button></div>}
       {!replay && !error && <div className="replay-loading panel" role="status"><span/> Calculating the shift…</div>}
       {replay && frame && (view === 'benchmark' ? <Benchmark replay={replay}/> : <>
         {impact && minute >= impact.delay.at && <section className="impact-strip" aria-label="Delay impact" role="status">
           <TriangleAlert size={20}/><div><strong>{impact.delay.train_id} · +{impact.delay.minutes} min</strong>
-          <span>End-of-shift impact · {policy} dispatch</span></div>
+          <span>End-of-shift impact · {policy === 'optimized' ? 'optimized dispatch' : 'greedy dispatch'}</span></div>
           {(['avg_dwell','moves','shipped'] as const).map((key, index) => <div key={key}>
             <span>{['Dwell (min)','Handling moves','Shipped'][index]}</span>
             <b>{impact.before[policy][key]} → {replay.runs[policy].metrics[key]}</b></div>)}

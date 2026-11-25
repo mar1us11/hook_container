@@ -29,6 +29,7 @@ EMPTY_ENERGY = 4  # Tenths of a kWh per minute of driving.
 LOADED_ENERGY = 7
 LIFT_ENERGY = 2
 Slot = tuple[str, int]
+RoadPath = tuple[tuple[str, str, int], ...]
 
 TRACKS = tuple(f"rail-{letter}" for letter in "abcdef")
 
@@ -71,12 +72,18 @@ def layout(track_count: int) -> Layout:
 
 
 @cache
-def route(source: str, target: str, track_count: int = 2) -> tuple[tuple[str, str, int], ...]:
+def road_neighbors(track_count: int) -> dict[str, list[tuple[str, int]]]:
     yard = layout(track_count)
     edges = {node: [] for node in yard.nodes}
     for left, right, duration in yard.roads:
         edges[left].append((right, duration))
         edges[right].append((left, duration))
+    return edges
+
+
+@cache
+def route(source: str, target: str, track_count: int = 2) -> RoadPath:
+    edges = road_neighbors(track_count)
     queue = [(0, source, ())]
     seen = set()
     while queue:
@@ -95,6 +102,27 @@ def route(source: str, target: str, track_count: int = 2) -> tuple[tuple[str, st
 @cache
 def travel_time(source: str, target: str, track_count: int = 2) -> int:
     return sum(duration for _, _, duration in route(source, target, track_count))
+
+
+@cache
+def short_routes(source: str, target: str, track_count: int) -> tuple[RoadPath, ...]:
+    """List simple detours with at most two extra minutes of driving."""
+    shortest = route(source, target, track_count)
+    limit = travel_time(source, target, track_count) + 2
+    neighbors = road_neighbors(track_count)
+    routes = [shortest]
+
+    def visit(node: str, cost: int, path: RoadPath, seen: set[str]) -> None:
+        if node == target:
+            if path != shortest:
+                routes.append(path)
+            return
+        for other, duration in neighbors[node]:
+            if other not in seen and cost + duration + travel_time(other, target, track_count) <= limit:
+                visit(other, cost + duration, (*path, (node, other, duration)), seen | {other})
+
+    visit(source, 0, (), {source})
+    return tuple(sorted(routes, key=lambda path: sum(leg[2] for leg in path)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,18 +153,50 @@ class Plan:
 
 def plan_route(occupied: set[Slot], start: int, limit: int, origin: str, target: str,
                truck_id: str, container_id: str | None, pickup: str | None, kind: str,
-               train_id: str | None = None, track_count: int = 2) -> Plan | None:
+               train_id: str | None = None, track_count: int = 2, *,
+               energy_budget: int | None = None) -> Plan | None:
+    """Follow the shortest path, or consider detours within a supplied energy budget."""
+    first_stop = target if pickup is None else pickup
+    empty = route(origin, first_stop, track_count)
+    loaded = () if pickup is None else route(pickup, target, track_count)
+    best = _reserve_route(occupied, start, limit, truck_id, container_id, target, pickup, kind,
+                          train_id, track_count, empty, loaded)
+    if energy_budget is None:
+        return best
+    if best and best.energy > energy_budget:
+        # The shortest trip also consumes the least energy.
+        return None
+
+    handling_time = SERVICE[kind] + (SERVICE["pickup"] if pickup is not None else 0)
+    minimum_end = start + handling_time + sum(duration for _, _, duration in (*empty, *loaded))
+    if not occupied or (best and best.end <= minimum_end):
+        return best
+
+    empty_options = short_routes(origin, first_stop, track_count)
+    loaded_options = ((),) if pickup is None else short_routes(pickup, target, track_count)
+    for empty_option in empty_options:
+        for loaded_option in loaded_options:
+            if (empty_option, loaded_option) == (empty, loaded):
+                continue
+            # Keep the shortest route on ties and consider only earlier finishes.
+            deadline = min(limit, best.end - 1) if best else limit
+            candidate = _reserve_route(occupied, start, deadline, truck_id, container_id, target, pickup,
+                                       kind, train_id, track_count, empty_option, loaded_option)
+            if candidate and candidate.energy <= energy_budget:
+                best = candidate
+                if best.end == minimum_end:
+                    return best
+    return best
+
+
+def _reserve_route(occupied: set[Slot], start: int, limit: int, truck_id: str, container_id: str | None,
+                   target: str, pickup: str | None, kind: str, train_id: str | None,
+                   track_count: int, empty: RoadPath, loaded: RoadPath) -> Plan | None:
     junctions = layout(track_count).junctions
-    steps = []
+    steps = [(a, b, length, "drive", EMPTY_ENERGY * length) for a, b, length in empty]
     if pickup is not None:
-        steps.extend((a, b, length, "drive", EMPTY_ENERGY * length)
-                     for a, b, length in route(origin, pickup, track_count))
         steps.append((pickup, pickup, SERVICE["pickup"], "pickup", LIFT_ENERGY))
-        steps.extend((a, b, length, "haul", LOADED_ENERGY * length)
-                     for a, b, length in route(pickup, target, track_count))
-    else:
-        steps.extend((a, b, length, "drive", EMPTY_ENERGY * length)
-                     for a, b, length in route(origin, target, track_count))
+        steps.extend((a, b, length, "haul", LOADED_ENERGY * length) for a, b, length in loaded)
     steps.append((target, target, SERVICE[kind], kind, 0 if kind == "charge" else LIFT_ENERGY))
 
     time = start

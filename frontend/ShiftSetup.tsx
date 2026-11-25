@@ -30,7 +30,7 @@ export function ShiftSetup({ replay, settings, busy, error, close, run }: {
       <div className="setup-title"><div><Settings2 size={18}/><span>{scenario.name}</span></div>
         <button disabled={busy} type="button" className="icon-button quiet" aria-label="Close shift setup" onClick={close}><X size={18}/></button></div>
       <h2 id="setup-title">Build a shift</h2>
-      <p className="setup-intro">Set the yard size and workload. Both schedulers get the same timetable and cargo.</p>
+      <p className="setup-intro">Set the yard size and workload. Every dispatcher gets the same timetable and cargo.</p>
       <fieldset disabled={busy}>
         {inputs.map(({ key, label, max, hint, icon: Icon }) => <div className="setup-field" key={key}>
           <Icon size={18}/><div><label htmlFor={'setup-' + key}>{label}</label><small>{hint}</small>
@@ -48,7 +48,7 @@ export function ShiftSetup({ replay, settings, busy, error, close, run }: {
       <p className="setup-note">Starts a new shift and clears manually added delays.</p>
       {error && <p role="alert" className="error-banner">{error}</p>}
       <div className="drawer-actions"><button type="button" disabled={busy} className="button secondary" onClick={close}>Cancel</button>
-        <button disabled={busy} type="submit" className="button primary">{busy ? 'Computing both runs…' : 'Run shift'} <ArrowRight size={15}/></button></div>
+        <button disabled={busy} type="submit" className="button primary">{busy ? 'Comparing dispatchers…' : 'Run shift'} <ArrowRight size={15}/></button></div>
     </form>
   </dialog>;
 }

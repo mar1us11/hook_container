@@ -15,7 +15,7 @@ Policy = Literal["greedy", "optimized"]
 class Container:
     spec: ContainerSpec
     location: str = "gate"
-    state: str = "pending"
+    state: str = "waiting"
     departed: int | None = None
     missed: bool = False
 
@@ -91,8 +91,7 @@ class Yard:
         self.policy = policy
         self.record = record
         self.env = simpy.Environment()
-        self.containers = {spec.id: Container(spec) for spec in sorted(scenario.containers,
-                           key=lambda c: (c.arrival, c.id))}
+        self.containers: dict[str, Container] = {}
         self.trains = {spec.id: Train(spec) for spec in sorted(scenario.trains,
                        key=lambda t: (t.arrival, t.departure, t.id))}
         locations = ("gate", "north", "charge", "south")
@@ -109,9 +108,9 @@ class Yard:
         self.occupied: set[Slot] = set()
         self.events: list[dict] = []
         self.frames: list[dict] = []
-        self.arrivals = defaultdict(list)
-        for container in self.containers.values():
-            self.arrivals[container.arrival].append(container)
+        self.arrivals: dict[int, list[ContainerSpec]] = defaultdict(list)
+        for spec in sorted(scenario.containers, key=lambda c: (c.arrival, c.id)):
+            self.arrivals[spec.arrival].append(spec)
         self.disruptions = defaultdict(list)
         for delay in scenario.delays:
             self.disruptions[delay.at].append(delay)
@@ -139,9 +138,6 @@ class Yard:
         return any(train.destination == destination and not train.departed and train.free > 0
                    and train.eta < self.scenario.horizon for train in self.trains.values())
 
-    def has_work(self) -> bool:
-        return any(c.state in ("pending", "waiting") for c in self.containers.values())
-
     def loading_trains(self, destination: str):
         return sorted((train for train in self.berths.values()
                        if train.free and train.destination == destination),
@@ -162,7 +158,7 @@ class Yard:
     def forecast(self):
         schedules = defaultdict(list)
         for train, arrival, departure in self.service_windows():
-            if not train.departed and train.free and arrival < self.scenario.horizon:
+            if not train.departed and train.free and departure <= self.scenario.horizon:
                 schedules[train.destination].append((train, arrival, departure))
         for services in schedules.values():
             services.sort(key=lambda entry: (entry[2], entry[0].id))
@@ -175,10 +171,11 @@ class Yard:
         limit = min(self.scenario.horizon, start + 22 + 2 * max(0, self.scenario.track_count - 2))
         if train:
             limit = min(limit, train.departure - 1)
+        reserve = self.travel_time(target, "charge") * EMPTY_ENERGY
         plan = plan_route(self.occupied, start, limit, truck.location, target, truck.id,
                           container.id if container else None, container.location if container else None,
-                          kind, train.id if train else None, self.scenario.track_count)
-        reserve = self.travel_time(target, "charge") * EMPTY_ENERGY
+                          kind, train.id if train else None, self.scenario.track_count,
+                          energy_budget=truck.energy - reserve if self.policy == "optimized" else None)
         if plan and truck.energy >= plan.energy + reserve:
             return plan
         return None
@@ -288,7 +285,7 @@ class Yard:
                          f"{train.destination} · {train.capacity} slots available")
 
     def metrics(self):
-        arrivals = [c for c in self.containers.values() if c.state != "pending"]
+        arrivals = self.containers.values()
         dwell = sum(minute - c.arrival for c in arrivals
                     for minute in [c.departed if c.departed is not None else self.now])
         served_dwell = sum(c.departed - c.arrival for c in arrivals if c.departed is not None)
@@ -297,7 +294,7 @@ class Yard:
             "shipped_avg_dwell": round(served_dwell / self.shipped, 1) if self.shipped else None,
             "moves": self.moves, "missed": self.missed, "energy": self.energy / 10,
             "direct": self.direct, "shipped": self.shipped, "arrived": len(arrivals),
-            "pending": len(self.containers) - len(arrivals),
+            "pending": len(self.scenario.containers) - len(arrivals),
         }
 
     def snapshot(self):
@@ -343,13 +340,13 @@ class Yard:
                 # Completions scheduled for this minute settle before berth and dispatch decisions.
                 yield self.env.timeout(0)
             self.occupied = {slot for slot in self.occupied if slot[1] >= minute}
-            for container in self.arrivals[minute]:
-                container.state = "waiting"
+            for spec in self.arrivals.pop(minute, ()):
+                self.containers[spec.id] = Container(spec)
                 self.inventory["gate"] += 1
-                self.log("gate", f"{container.id} entered the yard", container.destination)
+                self.log("gate", f"{spec.id} entered the yard", spec.destination)
             self.update_trains()
             if minute < self.scenario.horizon:
-                (optimize if self.policy == "optimized" else greedy)(self)
+                (greedy if self.policy == "greedy" else optimize)(self)
             if self.record:
                 self.snapshot()
 

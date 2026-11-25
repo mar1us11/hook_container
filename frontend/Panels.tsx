@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronDown, Container,
-  DoorOpen, Info, TrainFront, TriangleAlert, Truck, Zap } from 'lucide-react';
+  DoorOpen, TrainFront, TriangleAlert, Truck, Zap } from 'lucide-react';
 import { clock, locations, truckStatus, type Frame, type Metrics, type Replay, type Run,
   type TrainSpec, type TrainState, type YardEvent } from './model';
 
@@ -168,17 +168,17 @@ export function ActivityFeed({ events, minute, start }: { events: YardEvent[]; m
 const comparisonRows: { key: keyof Metrics; label: string; unit?: string; up?: boolean }[] = [
   { key: 'avg_dwell', label: 'Average dwell', unit: 'min' },
   { key: 'moves', label: 'Handling moves' },
+  { key: 'shipped', label: 'Total shipped', up: true },
   { key: 'missed', label: 'Missed departures' },
   { key: 'energy', label: 'Energy used', unit: 'kWh' },
-  { key: 'shipped', label: 'Containers shipped', up: true },
   { key: 'unshipped', label: 'Containers unshipped' },
   { key: 'direct', label: 'Direct to rail', up: true },
   { key: 'shipped_avg_dwell', label: 'Shipped-only dwell', unit: 'min' },
 ];
 
-function ResultTable({ greedy, optimized }: { greedy: Run; optimized: Run }) {
+function ResultTable({ greedy, optimized, totalContainers }: { greedy: Run; optimized: Run; totalContainers: number }) {
   return <section className="panel result-panel" aria-labelledby="results-title">
-    <div className="panel-head"><div><h2 id="results-title">End-of-shift results</h2><span className="panel-meta">Optimized versus first-come-first-served</span></div></div>
+    <div className="panel-head"><h2 id="results-title">End-of-shift results</h2></div>
     <div className="result-scroll"><table className="results-table">
       <thead><tr><th scope="col">Metric</th><th scope="col">Greedy</th><th scope="col">Optimized</th><th scope="col">Difference</th></tr></thead>
       <tbody>{comparisonRows.map(({ key, label, unit, up }) => {
@@ -186,10 +186,11 @@ function ResultTable({ greedy, optimized }: { greedy: Run; optimized: Run }) {
         const after = optimized.metrics[key];
         const diff = before == null || after == null ? null : Math.round((after - before) * 10) / 10;
         const improved = diff != null && (up ? diff > 0 : diff < 0);
+        const total = key === 'shipped' && <small className="shipped-total"> of {numbers.format(totalContainers)}</small>;
         return <tr key={key} className={key === 'avg_dwell' || key === 'moves' ? 'judged-metric' : undefined}>
           <th scope="row">{label} {unit && <small>{unit}</small>}</th>
-          <td>{before == null ? '—' : numbers.format(before)}</td>
-          <td><strong>{after == null ? '—' : numbers.format(after)}</strong></td>
+          <td>{before == null ? '—' : numbers.format(before)}{total}</td>
+          <td><strong>{after == null ? '—' : numbers.format(after)}</strong>{total}</td>
           <td>{diff == null || diff === 0 ? <span className="delta-neutral">{diff === 0 ? 'No change' : '—'}</span>
             : <span className={`delta ${improved ? 'improved' : 'declined'}`}>{diff < 0 ? <ArrowDownRight size={15}/> : <ArrowUpRight size={15}/>}
               {diff > 0 ? '+' : '−'}{numbers.format(Math.abs(diff))}</span>}</td>
@@ -236,7 +237,7 @@ function ShipmentChart({ replay }: { replay: Replay }) {
       <span><i className="series-greedy"/> Greedy <strong>{greedy}</strong></span>
     </div>
     <svg viewBox="0 45 638 233" className="shipment-chart" role="img"
-      aria-label={`Cumulative departures. Optimized ${replay.runs.optimized.metrics.shipped} containers and greedy ${replay.runs.greedy.metrics.shipped} containers at shift end.`}>
+      aria-label={`Cumulative departures. Optimized shipped ${replay.runs.optimized.metrics.shipped} containers and Greedy shipped ${replay.runs.greedy.metrics.shipped} at shift end.`}>
       {yValues.map(value => <g key={value}><path d={`M 47 ${y(value)} H 611`} className="chart-guide"/>
         <text x="35" y={y(value) + 4} textAnchor="end">{value}</text></g>)}
       {[0, 1, 2, 3, 4].map(mark => <text key={mark} x={x(horizon * mark / 4)} y="262" textAnchor="middle">
@@ -254,25 +255,19 @@ function ShipmentChart({ replay }: { replay: Replay }) {
 
 export function Benchmark({ replay }: { replay: Replay }) {
   const { greedy, optimized } = replay.runs;
-  const { horizon, containers, delays, starting_hour } = replay.scenario;
+  const { horizon, containers, delays, starting_hour, track_count, trains, trucks } = replay.scenario;
   return <>
     <dl className="benchmark-context panel" aria-label="Benchmark inputs">
       <div><dt>Shift window</dt><dd>{clock(0, starting_hour)}–{clock(horizon, starting_hour)}</dd></div>
+      <div><dt>Loading tracks</dt><dd>{track_count}</dd></div>
+      <div><dt>Train services</dt><dd>{trains.length}</dd></div>
       <div><dt>Containers</dt><dd>{containers.length}</dd></div>
-      <div><dt>Hook trucks</dt><dd>{replay.scenario.trucks}</dd></div>
+      <div><dt>Hook trucks</dt><dd>{trucks}</dd></div>
       <div><dt>Delay events</dt><dd>{delays.length}</dd></div>
     </dl>
     <div className="benchmark-grid">
-      <ResultTable greedy={greedy} optimized={optimized}/>
+      <ResultTable greedy={greedy} optimized={optimized} totalContainers={containers.length}/>
       <ShipmentChart replay={replay}/>
     </div>
-    <details className="panel benchmark-methods">
-      <summary><Info size={17}/><strong>How the comparison works</strong><ChevronDown size={16}/></summary>
-      <div className="method-grid">
-        <div><h3>Greedy dispatch</h3><p>Processes containers in arrival order. Loads compatible trains when possible and stages gate containers when a train is unavailable.</p></div>
-        <div><h3>Optimized dispatch</h3><p>Uses CP-SAT to match trucks to jobs while reserving lanes, loading bays and storage. Replans each minute as train windows and demand change.</p></div>
-        <div><h3>Metric definitions</h3><p>Dwell runs from gate arrival to rail departure. Unshipped containers count through shift end. Each transfer is one move and each eligible container can count as missed once.</p></div>
-      </div>
-    </details>
   </>;
 }
