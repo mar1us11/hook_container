@@ -115,8 +115,9 @@ class YardTests(unittest.TestCase):
                 self.assertTrue(any(event["kind"] == "charge" for event in before))
                 self.assertEqual(before, [event for event in modified["events"] if event["time"] < new_cargo.arrival])
                 for old, new in zip(original["frames"][:new_cargo.arrival], modified["frames"][:new_cargo.arrival]):
-                    for key in ("fleet", "trains", "inventory"):
-                        self.assertEqual(old[key], new[key])
+                    # Only the retrospective pending count can know the full manifest.
+                    expected = {**old, "metrics": {**old["metrics"], "pending": old["metrics"]["pending"] + 1}}
+                    self.assertEqual(expected, new)
                 self.assertEqual(original["frames"][new_cargo.arrival]["metrics"]["arrived"], 1)
                 self.assertEqual(modified["frames"][new_cargo.arrival]["metrics"]["arrived"], 2)
 

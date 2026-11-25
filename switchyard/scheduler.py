@@ -51,7 +51,7 @@ def optimize(yard: "Yard") -> None:
             continue
         group.sort(key=lambda c: (-min(80, yard.now - c.arrival) - 7 * c.priority, c.arrival, c.id))
         loading = [train for train in yard.loading_trains(destination)
-                   if train.departure <= yard.scenario.horizon]
+                   if train.departure <= yard.horizon]
         first_departure = services[0][2]
         # Prepare for the next train even while an earlier train is still being loaded.
         staging_service = next((entry for entry in services

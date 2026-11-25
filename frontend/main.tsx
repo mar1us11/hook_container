@@ -131,7 +131,7 @@ function Playback({ replay, time, speed, playing, pending, onTime, onSpeed, onPl
         <input aria-label="Simulation timeline" aria-valuetext={clock(time, starting_hour)} type="range" min="0" max={horizon}
           disabled={pending} value={Math.floor(time)} onChange={event => onTime(Number(event.target.value))}
           style={{ '--progress': `${progress}%` } as CSSProperties}/>
-        {delays.map((delay, index) => <button type="button" key={index} disabled={pending}
+        {delays.filter(delay => delay.at <= time).map((delay, index) => <button type="button" key={index} disabled={pending}
           aria-label={`Jump to ${delay.train_id} delay at ${clock(delay.at, starting_hour)}`}
           title={`${delay.train_id} delay · ${clock(delay.at, starting_hour)}`} className="timeline-marker"
           onClick={() => onTime(delay.at)} style={{ left: `${delay.at / horizon * 100}%` }}/>)}
@@ -160,7 +160,19 @@ function Yard({ replay, frame, time, policy, selectedTruck, selectedTrain, selec
     : cargo && truck?.target ? `Stage ${cargo.id} at ${locations[truck.target]} for a train to ${cargo.destination}.`
     : job?.action === 'charge' ? 'Recharge at the charging bay.'
     : truck ? 'Parked at ' + locations[truck.location] + '.' : 'Select a truck on the map or in the fleet.';
-  const next = replay.runs[policy].events.find(event => event.time > time && ['delay','arrival','departure'].includes(event.kind));
+  const expected = frame.trains
+    .filter(train => train.status !== 'departed')
+    .map(train => train.status === 'loading'
+      ? { time: train.departure, title: `${train.id} departure` }
+      : { time: train.arrival, title: `${train.id} arrival` })
+    .filter(event => event.time > time && event.time <= replay.scenario.horizon)
+    .sort((a, b) => a.time - b.time)[0];
+
+  function jumpToRailUpdate() {
+    const update = replay.runs[policy].events.find(event => event.time > time &&
+      (event.kind === 'delay' || event.kind === 'arrival' || event.kind === 'departure'));
+    jump(update?.time ?? replay.scenario.horizon);
+  }
   return <section className="panel map-panel" aria-labelledby="map-title">
     <div className="panel-head map-head">
       <div><h2 id="map-title">{board ? 'Track occupancy' : 'Terminal map'}</h2>
@@ -197,9 +209,11 @@ function Yard({ replay, frame, time, policy, selectedTruck, selectedTrain, selec
       {job && <time>Due {clock(job.finish, replay.scenario.starting_hour)}</time>}
     </div>
     {playback}
-    {next && <button className="next-event" onClick={() => jump(next.time)}>
-      <TrainFront size={15}/><span>Next rail event</span><strong>{next.title}</strong>
-      <time>{clock(next.time, replay.scenario.starting_hour)}</time><SkipForward size={14}/>
+    {time < replay.scenario.horizon && <button className="next-event" onClick={jumpToRailUpdate}>
+      <TrainFront size={15}/><span>Next rail update</span>
+      {expected && <><strong>Expected {expected.title}</strong>
+        <time>{clock(expected.time, replay.scenario.starting_hour)}</time></>}
+      <SkipForward size={14}/>
     </button>}
   </section>;
 }

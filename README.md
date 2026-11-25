@@ -22,7 +22,7 @@ For frontend development, keep FastAPI running and use `npm run dev` in a second
 
 From **Benchmark**, **Run shift** refreshes the comparison on the same tab. **Default benchmark** restores the built-in Late service settings and clears manually injected delays.
 
-Select a truck to trace its reserved route and see its job completion time. The **Track board** shows predicted berth occupancy through shift end. **Next rail event** advances playback to the next arrival, departure or delay. After injecting a delay, the impact strip compares full-shift results before and after that change for the selected dispatcher. Each dispatcher uses only cargo and delays revealed by the current simulated minute.
+Select a truck to trace its reserved route and see its job completion time. The **Track board** shows predicted berth occupancy using the information available at the replay minute. **Next rail update** shows the next expected arrival or departure and stops playback at an intervening delay announcement. Delay markers appear after the delay is announced. After injecting a delay, the impact strip compares full-shift results before and after that change for the selected dispatcher.
 
 ## Benchmark
 
@@ -53,7 +53,7 @@ The optimizer reduced dwell and handling moves and shipped more containers on al
 
 ## Supply a schedule
 
-Send a JSON scenario to `POST /api/custom` for a full replay, or pass the same file to the benchmark CLI. All timetable values are elapsed minutes from shift start. The train timetable is public. Containers enter dispatch state at their gate arrival, and disruptions affect dispatch at their configured `at` minute.
+Send a JSON scenario to `POST /api/custom` for a full replay, or pass the same file to the benchmark CLI. All timetable values are elapsed minutes from shift start. The train timetable is public. The simulation driver keeps the future arrival and disruption calendars outside the yard state passed to the dispatchers, then releases only the events due at the current minute. The replay API is for inspection and returns the completed run.
 
 The optional `track_count` field defaults to 2. Track names run from `rail-a` through `rail-f` within the configured count. For generated workloads, `POST /api/replay` accepts a `settings` object with `track_count`, `train_count`, `container_count`, `trucks`, and optional `train_capacity`.
 
