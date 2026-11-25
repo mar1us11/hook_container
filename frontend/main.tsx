@@ -156,7 +156,8 @@ function Yard({ replay, frame, time, policy, selectedTruck, selectedTrain, selec
   const service = job?.train ? replay.scenario.trains.find(s => s.id === job.train) : null;
   const assignment = cargo && service ? `Deliver ${cargo.id} to ${service.id} for ${service.destination}.`
     : cargo && truck?.target ? `Stage ${cargo.id} at ${locations[truck.target]} for a train to ${cargo.destination}.`
-    : job ? 'Recharge at the charging bay.' : truck ? 'Parked at ' + locations[truck.location] + '.' : 'Select a truck on the map or in the fleet.';
+    : job?.action === 'charge' ? 'Recharge at the charging bay.'
+    : truck ? 'Parked at ' + locations[truck.location] + '.' : 'Select a truck on the map or in the fleet.';
   const next = replay.runs[policy].events.find(event => event.time > time && ['delay','arrival','departure'].includes(event.kind));
   return <section className="panel map-panel" aria-labelledby="map-title">
     <div className="panel-head map-head">

@@ -41,8 +41,8 @@ class YardTests(unittest.TestCase):
             Scenario.model_validate({**scenario.model_dump(), "track_count": 2})
 
     def test_opposing_trucks_cannot_reserve_the_same_lane(self):
-        outbound = plan_route(set(), 0, 20, "gate", "north", "HT-01", None, None, "charge")
-        inbound = plan_route(set(outbound.slots), 0, 20, "north", "gate", "HT-02", None, None, "charge")
+        outbound = plan_route(set(), 0, 20, "gate", "north", "HT-01", "C1", "north", "stage")
+        inbound = plan_route(set(outbound.slots), 0, 20, "north", "south", "HT-02", "C2", "gate", "stage")
         self.assertTrue(outbound.slots.isdisjoint(inbound.slots))
         self.assertGreater(inbound.segments[0].start, 0)
 

@@ -117,7 +117,7 @@ export function Fleet({ frame, selected, onSelect }: { frame: Frame; selected: s
     <div className="panel-head"><h2 id="fleet-title">Hook truck fleet</h2><span className="panel-meta">{active} of {frame.fleet.length} active</span></div>
     <div className="fleet-list">
       <table className="fleet-table"><thead><tr><th scope="col">Truck</th><th scope="col">Status</th><th scope="col">Position / target</th>
-        <th scope="col">Cargo</th><th scope="col">Battery</th></tr></thead>
+        <th scope="col">Cargo</th><th scope="col">Energy left</th></tr></thead>
         <tbody>{frame.fleet.map(truck => {
           const percent = Math.round(truck.energy / truck.capacity * 100);
           const from = locations[truck.location];
@@ -129,7 +129,7 @@ export function Fleet({ frame, selected, onSelect }: { frame: Frame; selected: s
             <td>{target ? <span className="fleet-target"><ArrowRight size={13}/>{target}</span> : from}</td>
             <td className="cargo-cell">{truck.carrying ?? '—'}</td>
             <td><div className={`battery ${percent < 25 ? 'low' : ''}`}>
-              <progress value={percent} max={100} aria-label={`${truck.id} battery`}/><span>{percent}%</span>
+              <progress value={truck.energy} max={truck.capacity} aria-label={`${truck.id} energy remaining`}/><span>{numbers.format(truck.energy)} kWh</span>
             </div></td>
           </tr>;
         })}</tbody>
@@ -186,7 +186,7 @@ function ResultTable({ greedy, optimized }: { greedy: Run; optimized: Run }) {
         const after = optimized.metrics[key];
         const diff = before == null || after == null ? null : Math.round((after - before) * 10) / 10;
         const improved = diff != null && (up ? diff > 0 : diff < 0);
-        return <tr key={key}>
+        return <tr key={key} className={key === 'avg_dwell' || key === 'moves' ? 'judged-metric' : undefined}>
           <th scope="row">{label} {unit && <small>{unit}</small>}</th>
           <td>{before == null ? '—' : numbers.format(before)}</td>
           <td><strong>{after == null ? '—' : numbers.format(after)}</strong></td>

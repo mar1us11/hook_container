@@ -87,7 +87,6 @@ def optimize(yard: "Yard") -> None:
                             score = 15 + 14 * saved + age // 3 - 2 * (plan.end - yard.now) - plan.energy // 5
                             candidates.append(replace(plan, score=score))
 
-    # Keep the charger available for a truck that would otherwise miss a short window.
     for truck in trucks:
         if truck.energy < int(truck.capacity * 0.62):
             plan = yard.make_plan(truck, None, "charge", "charge", yard.now)

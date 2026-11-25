@@ -226,7 +226,7 @@ progress::-moz-progress-bar { border-radius: 10px; background: #4f9278; }
 .cargo-cell { font-family: var(--mono); }
 .battery { justify-content: flex-end; }
 .battery progress { height: 5px; width: clamp(34px, 5vw, 88px); }
-.battery span { min-width: 32px; margin-left: 3px; color: #3c5d4f; font: 11px var(--mono); text-align: right; }
+.battery span { min-width: 54px; margin-left: 3px; color: #3c5d4f; font: 11px var(--mono); text-align: right; white-space: nowrap; }
 .battery.low progress::-webkit-progress-value { background: #b1722b; }
 .battery.low progress::-moz-progress-bar { background: #b1722b; }
 .fleet-table thead th:last-child { text-align: right; }
@@ -257,6 +257,8 @@ progress::-moz-progress-bar { border-radius: 10px; background: #4f9278; }
 .results-table :is(th, td):last-child { padding-right: 15px; }
 .results-table tr > :nth-child(3) { background: #f0f6ed; color: #295d48; }
 .results-table tbody th { font-weight: 630; }
+.results-table .judged-metric { background: #f0f6ed; }
+.results-table .judged-metric th { font-weight: 750; }
 .results-table tbody th small { margin-left: 2px; font-size: 11px; color: var(--low); font-weight: 540; }
 .results-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
 .results-table td { font-variant-numeric: tabular-nums; white-space: nowrap; }
