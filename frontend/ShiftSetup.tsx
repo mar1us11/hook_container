@@ -5,7 +5,7 @@ import { clock, type Frame, type Replay, type YardSettings } from './model';
 const inputs = [
   { key: 'track_count', label: 'Loading tracks', max: 6, hint: 'One train can load on each track.', icon: TrainFront },
   { key: 'train_count', label: 'Train services', max: 60, hint: 'Spread across the shift timetable.', icon: Clock3 },
-  { key: 'container_count', label: 'Inbound containers', max: 120, hint: 'Cargo arriving through the gate.', icon: Boxes },
+  { key: 'container_count', label: 'Inbound containers', max: 160, hint: 'Cargo arriving through the gate.', icon: Boxes },
   { key: 'trucks', label: 'Hook trucks', max: 8, hint: 'Vehicles shared by all tracks.', icon: Truck },
 ] as const;
 

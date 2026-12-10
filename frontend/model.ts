@@ -2,6 +2,8 @@ export const presets = [
   { id: 'late-service', name: 'Late service' },
   { id: 'morning-rush', name: 'Morning rush' },
   { id: 'tight-capacity', name: 'Tight capacity' },
+  { id: 'chisinau-baseline', name: 'Chișinău + Visterniceni (CFM)' },
+  { id: 'chisinau-intermodal', name: 'Chișinău + Visterniceni (Stress)' },
 ] as const;
 
 export type Preset = typeof presets[number]['id'];

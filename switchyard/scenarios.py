@@ -68,18 +68,160 @@ PRESETS = {
     "late-service": "Late service",
     "morning-rush": "Morning rush",
     "tight-capacity": "Tight capacity",
+    "chisinau-baseline": "Chișinău + Visterniceni (CFM)",
+    "chisinau-intermodal": "Chișinău + Visterniceni (Stress)",
 }
 
 
 class YardSettings(Input):
     track_count: int = Field(ge=1, le=6)
     train_count: int = Field(ge=1, le=60)
-    container_count: int = Field(ge=1, le=120)
+    container_count: int = Field(ge=1, le=160)
     trucks: int = Field(ge=1, le=8)
     train_capacity: int | None = Field(default=None, ge=1, le=24)
 
 
+def _make_chisinau_scenario(preset: str, seed: int, settings: YardSettings | None) -> Scenario:
+    rng = Random(seed)
+    stress = preset == "chisinau-intermodal"
+    horizon = 600 if stress else 480
+    default_tracks = 4
+    track_count = settings.track_count if settings else default_tracks
+    tracks = TRACKS[:track_count]
+
+    if not stress:
+        raw_trains = [
+            ("CFM-3901", "Giurgiulesti", "rail-a", 35, 95, 8),
+            ("CFM-3912", "Ungheni", "rail-d", 50, 110, 8),
+            ("CFM-3903", "Basarabeasca", "rail-b", 115, 175, 10),
+            ("CFM-3914", "Balti", "rail-d", 155, 220, 9),
+            ("CFM-3905", "Giurgiulesti", "rail-a", 210, 275, 12),
+            ("CFM-3906", "Ungheni", "rail-c", 250, 310, 10),
+            ("CFM-3907", "Basarabeasca", "rail-b", 320, 380, 10),
+            ("CFM-3908", "Giurgiulesti", "rail-a", 375, 445, 11),
+        ]
+        corridor_weights = [("Giurgiulesti", 25), ("Ungheni", 18), ("Basarabeasca", 13), ("Balti", 8)]
+        default_containers = 64
+        default_trucks = 3
+        storage = 18
+        base_delays = [
+            ("CFM-3901", 20, 35),
+            ("CFM-3912", 60, 25),
+            ("CFM-3905", 175, 45),
+            ("CFM-3906", 225, 40),
+        ]
+    else:
+        raw_trains = [
+            ("CFM-4101", "Giurgiulesti", "rail-a", 28, 74, 10),
+            ("CFM-4102", "Ungheni", "rail-d", 36, 82, 9),
+            ("CFM-4103", "Basarabeasca", "rail-b", 62, 108, 10),
+            ("CFM-4104", "Balti", "rail-c", 88, 134, 9),
+            ("CFM-4105", "Giurgiulesti", "rail-a", 118, 166, 12),
+            ("CFM-4106", "Ungheni", "rail-d", 132, 180, 10),
+            ("CFM-4107", "Basarabeasca", "rail-b", 168, 216, 11),
+            ("CFM-4108", "Giurgiulesti", "rail-c", 198, 248, 12),
+            ("CFM-4109", "Ungheni", "rail-a", 232, 280, 11),
+            ("CFM-4110", "Balti", "rail-d", 256, 304, 10),
+            ("CFM-4111", "Giurgiulesti", "rail-b", 290, 342, 12),
+            ("CFM-4112", "Basarabeasca", "rail-c", 322, 370, 11),
+            ("CFM-4113", "Ungheni", "rail-d", 358, 408, 11),
+            ("CFM-4114", "Giurgiulesti", "rail-a", 392, 444, 13),
+            ("CFM-4115", "Basarabeasca", "rail-b", 435, 486, 12),
+            ("CFM-4116", "Ungheni", "rail-c", 478, 534, 13),
+        ]
+        corridor_weights = [("Giurgiulesti", 52), ("Ungheni", 42), ("Basarabeasca", 32), ("Balti", 19)]
+        default_containers = 145
+        default_trucks = 4
+        storage = 28
+        base_delays = [
+            ("CFM-4101", 14, 32),
+            ("CFM-4102", 45, 28),
+            ("CFM-4105", 98, 48),
+            ("CFM-4108", 175, 55),
+            ("CFM-4110", 240, 36),
+            ("CFM-4114", 360, 60),
+        ]
+
+    trains = [
+        TrainSpec(
+            id=tid,
+            destination=dest,
+            track=trk if trk in tracks else tracks[idx % track_count],
+            arrival=arr,
+            departure=dep,
+            capacity=cap,
+        )
+        for idx, (tid, dest, trk, arr, dep, cap) in enumerate(raw_trains)
+    ]
+    if settings:
+        generated = []
+        span = horizon - 115
+        for index in range(settings.train_count):
+            source = trains[index % len(trains)]
+            dwell = source.departure - source.arrival
+            arrival = source.arrival if settings.train_count == len(trains) else (
+                28 + round(span * index / max(1, settings.train_count - 1))
+            )
+            generated.append(TrainSpec(
+                id=source.id if index < len(trains) else f"CFM-G{index + 1:02d}",
+                destination=source.destination,
+                track=source.track if (settings.train_count == len(trains) and source.track in tracks)
+                else tracks[index % track_count],
+                arrival=arrival,
+                departure=min(horizon - 5, arrival + dwell),
+                capacity=settings.train_capacity or source.capacity,
+            ))
+        trains = generated
+
+    total_containers = settings.container_count if settings else default_containers
+    base_pool = [dest for dest, count in corridor_weights for _ in range(count)]
+    corridor_pool = [base_pool[i % len(base_pool)] for i in range(total_containers)]
+    rng.shuffle(corridor_pool)
+
+    manifests = []
+    w1 = round(total_containers * 0.38)
+    w2 = round(total_containers * 0.72)
+    t1_end = 95 if stress else 70
+    t2_end = 265 if stress else 205
+    t3_end = 445 if stress else 350
+    for i, dest in enumerate(corridor_pool):
+        if i < w1:
+            arr = rng.randint(0, t1_end)
+        elif i < w2:
+            arr = rng.randint(t1_end + 5, t2_end)
+        else:
+            arr = rng.randint(t2_end + 5, t3_end)
+        prio = 3 if i % (6 if stress else 7) == 0 else (2 if i % 3 == 0 else 1)
+        manifests.append((dest, arr, prio))
+
+    manifests.sort(key=lambda c: c[1])
+    prefix = "MDX" if stress else "MD"
+    containers = [
+        ContainerSpec(id=f"{prefix}-{idx:03d}", arrival=arr, destination=dest, priority=prio)
+        for idx, (dest, arr, prio) in enumerate(manifests, start=1)
+    ]
+
+    valid_ids = {t.id for t in trains}
+    delays = [Delay(train_id=tid, at=at, minutes=mins) for tid, at, mins in base_delays if tid in valid_ids]
+
+    return Scenario(
+        name=PRESETS[preset],
+        horizon=horizon,
+        starting_hour=7,
+        trucks=settings.trucks if settings else default_trucks,
+        track_count=track_count,
+        battery_kwh=120,
+        storage_north=storage,
+        storage_south=storage,
+        trains=trains,
+        containers=containers,
+        delays=delays,
+    )
+
+
 def make_scenario(preset: str = "late-service", seed: int = 42, settings: YardSettings | None = None) -> Scenario:
+    if preset in ("chisinau-baseline", "chisinau-intermodal"):
+        return _make_chisinau_scenario(preset, seed, settings)
     rng = Random(seed)
     rush = preset == "morning-rush"
     tight = preset == "tight-capacity"

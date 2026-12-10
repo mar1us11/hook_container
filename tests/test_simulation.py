@@ -167,6 +167,19 @@ class YardTests(unittest.TestCase):
         self.assertEqual(results["greedy"]["metrics"]["moves"], 1)
         self.assertEqual(results["optimized"]["metrics"]["moves"], 0)
 
+    def test_chisinau_presets_improve_under_optimized_dispatch(self):
+        for preset in ("chisinau-baseline", "chisinau-intermodal"):
+            with self.subTest(preset=preset):
+                scenario = make_scenario(preset, seed=42)
+                self.assertEqual(scenario.track_count, 4)
+                self.assertEqual(scenario.battery_kwh, 120)
+                results = compare(scenario)
+                greedy, optimized = results["greedy"]["metrics"], results["optimized"]["metrics"]
+                self.assertLess(optimized["avg_dwell"], greedy["avg_dwell"])
+                self.assertLess(optimized["moves"], greedy["moves"])
+                self.assertGreater(optimized["shipped"], greedy["shipped"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

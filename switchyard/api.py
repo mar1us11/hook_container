@@ -10,7 +10,13 @@ from pydantic import Field
 from .scenarios import PRESETS, Delay, Input, Scenario, YardSettings, make_scenario
 from .simulation import replay
 
-Preset = Literal["late-service", "morning-rush", "tight-capacity"]
+Preset = Literal[
+    "late-service",
+    "morning-rush",
+    "tight-capacity",
+    "chisinau-baseline",
+    "chisinau-intermodal",
+]
 app = FastAPI(title="Switchyard", version="0.1.0")
 
 
